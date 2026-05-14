@@ -1,0 +1,149 @@
+---
+title: "Prediction Assignment Writeup"
+author: "Victoria"
+date: "2026-05-15"
+output: html_document
+
+---
+
+# Description
+
+In this project data from accelerometers on the belt, forearm, arm, and dumbell of 6 participants will be used to predict the manner in which people did the exercise ("classe" variable).
+
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Step 1
+
+Downloading the data from the link and saving it in csv format, reading the data and saving it as table in environment
+
+```{r 1}
+TrainingSet <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+
+if (!file.exists(TrainingSet)){
+  fileUrl <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+  download.file(fileUrl, destfile = file.path("C:/Users/rikig/OneDrive/Рабочий стол/project R 5.2/", "pml-training.csv")
+   )
+}
+
+TestingSet <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+
+if (!file.exists(TestingSet)){
+  fileUrl <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+  download.file(fileUrl, destfile = file.path("C:/Users/rikig/OneDrive/Рабочий стол/project R 5.2/", "pml-testing.csv")
+   )
+}
+
+TrainingSetTable <- read.csv(TrainingSet)
+
+TestingSetTable <- read.csv(TestingSet)
+```
+
+## Step 2
+
+Data cleansing: removing columns with too many NAs, identifying predictors that have very little variation in order to remove these columns too, removing 5 first columns
+
+```{r 2}
+library(caret)
+
+TrainingSetTable <- TrainingSetTable[, colSums(is.na(TrainingSetTable)) == 0]
+
+nzv <- nearZeroVar(TrainingSetTable)
+
+TrainingSetTable <- TrainingSetTable[, -nzv]
+
+TrainingSetTable <- TrainingSetTable[, -c(1:5)]
+
+TestingSetTable <- TestingSetTable[, colnames(TrainingSetTable)[-ncol(TrainingSetTable)]]
+```
+
+## Step 3
+
+Making cross-validation: we are splitting data into 2 sets - training and testings
+
+```{r 3}
+library(kernlab)
+
+TrainingSetTable$classe <- as.factor(TrainingSetTable$classe)
+
+set.seed(123)
+inTrain = createDataPartition(y=TrainingSetTable$classe,p=0.7, list=FALSE)
+
+training.set = TrainingSetTable[inTrain,]
+testing.set = TrainingSetTable[-inTrain,]
+
+```
+
+## Step 4
+
+Building 2 models: decision tree and random forest
+
+### Desicion tree
+
+```{r 4.1}
+library(rpart)
+
+control <- trainControl(method = "cv", number = 10)
+
+model_tree <- train(
+  classe ~ ., 
+  data = training.set,
+  method = "rpart",
+  trControl = control
+)
+
+model_tree$finalModel
+```
+
+
+### Random forest
+
+```{r 4.2}
+control <- trainControl(method = "cv", number = 3)
+
+model_rf <- train(
+  classe ~ ., 
+  data = training.set,
+  method = "rf",
+  trControl = control,
+  ntree = 100,
+  tuneLength = 2
+)
+```
+
+## Step 5
+
+Comparing 2 models: decision tree and random forest; predicting classe variable on testing set, building matrix for both models
+
+```{r 5}
+pred_tree <- predict(model_tree, testing.set)
+pred_rf   <- predict(model_rf, testing.set)
+
+confusionMatrix(pred_tree, testing.set$classe)
+confusionMatrix(pred_rf, testing.set$classe)
+```
+
+Since random forest shows better results and its prediction is much accurate (its sensibility and specificity are higher)
+this model will be chosen instead of decision tree
+
+## Step 6
+
+Predicting classe variable for Testing Set Table
+
+```{r 6}
+final_predictions <- predict(model_rf, TestingSetTable)
+
+final_predictions
+```
+
+## Step 7
+
+Checking out of sample error for random forest model
+
+```{r 7}
+accuracyrf <- confusionMatrix(pred_rf, testing.set$classe)$overall["Accuracy"] 
+OOSE <- 1- accuracyrf
+OOSE
+```
